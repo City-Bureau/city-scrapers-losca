@@ -5,8 +5,6 @@ name = "pypi"
 
 [packages]
 scrapy = "==2.11.2"
-w3lib = "<2.5"
-twisted = "<26"
 scrapy-sentry-errors = "1.0.0"
 city-scrapers-core = {ref = "main", git = "https://github.com/City-Bureau/city-scrapers-core.git", extras = ["azure"]}
 scrapy-wayback-middleware = "*"
@@ -14,7 +12,6 @@ curl-cffi = "*"
 scrapy-playwright = "*"
 playwright = "*"
 python-dateutil = "*"
-tzdata = "*"
 
 [dev-packages]
 freezegun = "*"
