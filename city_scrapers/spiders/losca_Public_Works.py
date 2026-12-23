@@ -3,7 +3,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 import scrapy
-from city_scrapers_core.constants import BOARD
+from city_scrapers_core.constants import ADVISORY_COMMITTEE, BOARD
 from city_scrapers_core.items import Meeting
 from city_scrapers_core.spiders import CityScrapersSpider
 from dateutil.relativedelta import relativedelta
@@ -11,6 +11,7 @@ from scrapy import signals
 from twisted.python.failure import Failure
 
 MEETING_TYPES = [
+    (re.compile(r"subcommittee", re.I), "Subcommittee Meeting"),
     (re.compile(r"bureau\s+director", re.I), "Bureau Directors Meeting"),
     (re.compile(r"town\s*hall", re.I), "Town Hall Meeting"),
     (re.compile(r"\bjoint\b", re.I), "Joint Meeting"),
@@ -39,7 +40,20 @@ class LoscaPublicWorksSpider(CityScrapersSpider):
     archived_url = f"{base_url}/api/v2/PublicPortal/ListArchivedMeetings?year={{year}}"
     attachments_url = "https://dpw.lacity.gov/board-public-works-meetings"
 
-    committee_id = 1
+    committees = {
+        1: {
+            "name": "Board of Public Works",
+            "classification": BOARD,
+            "source": attachments_url,
+        },
+        3: {
+            "name": "Community Forest Advisory Committee",
+            "classification": ADVISORY_COMMITTEE,
+            "source": (
+                "https://dpw.lacity.gov/commissioners-boardroom/meeting-calendar"
+            ),
+        },
+    }
     years_back = 2
 
     city_hall = {
@@ -93,7 +107,7 @@ class LoscaPublicWorksSpider(CityScrapersSpider):
             meeting = Meeting(
                 title=self._parse_title(item),
                 description="",
-                classification=BOARD,
+                classification=self._committee(item)["classification"],
                 start=start,
                 end=None,
                 all_day=False,
@@ -108,12 +122,15 @@ class LoscaPublicWorksSpider(CityScrapersSpider):
             self._meetings_parsed += 1
             yield meeting
 
+    def _committee(self, item):
+        return self.committees[item["committeeId"]]
+
     def _is_board_meeting(self, item):
         """Skip other committees, test entries and the official notices posted
         when the board isn't meeting."""
         title = item["title"].strip().lower()
         return (
-            item["committeeId"] == self.committee_id
+            item["committeeId"] in self.committees
             and title != "test"
             and "official notice" not in title
         )
@@ -127,7 +144,7 @@ class LoscaPublicWorksSpider(CityScrapersSpider):
         )
         if re.search(r"\bspecial\b", raw, re.I):
             meeting_type = f"Special {meeting_type or 'Meeting'}"
-        return f"Board of Public Works {meeting_type or 'Regular Meeting'}"
+        return f"{self._committee(item)['name']} {meeting_type or 'Regular Meeting'}"
 
     def _parse_start(self, item):
         return datetime.fromisoformat(item["dateTime"])
@@ -136,7 +153,7 @@ class LoscaPublicWorksSpider(CityScrapersSpider):
         title = item["title"].lower()
         if "van nuys" in title:
             return self.van_nuys_city_hall
-        if re.search(r"off[\s-]?site|town\s*hall|\bjoint\b", title):
+        if re.search(r"off[\s-]?site|town\s*hall|\bjoint\b|subcommittee", title):
             return self.tbd_location
         return self.city_hall
 
@@ -167,7 +184,7 @@ class LoscaPublicWorksSpider(CityScrapersSpider):
                 and "agenda" in doc["templateName"].lower()
             ):
                 return self._document_url(doc)
-        return self.attachments_url
+        return self._committee(item)["source"]
 
     def _handle_error(self, failure):
         self._failed_requests += 1

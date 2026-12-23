@@ -3,7 +3,13 @@ from os.path import dirname, join
 from unittest.mock import MagicMock
 
 import pytest
-from city_scrapers_core.constants import BOARD, CANCELLED, PASSED, TENTATIVE
+from city_scrapers_core.constants import (
+    ADVISORY_COMMITTEE,
+    BOARD,
+    CANCELLED,
+    PASSED,
+    TENTATIVE,
+)
 from city_scrapers_core.utils import file_response
 from freezegun import freeze_time
 from scrapy import signals
@@ -75,13 +81,17 @@ def test_start_requests(spider):
 
 
 def test_count(parsed_items):
-    assert len(parsed_items) == 45
+    assert len(parsed_items) == 49
 
 
-def test_skips_other_committees_and_notices(parsed_items, items_by_start):
-    titles = {item["title"] for item in parsed_items}
-    assert not any("Forest" in title or "Notice" in title for title in titles)
+def test_skips_official_notices(items_by_start):
     assert datetime(2024, 12, 23, 10) not in items_by_start
+
+
+def test_skips_other_committees(spider):
+    assert not spider._is_board_meeting(
+        {"committeeId": 2, "title": "Canceled - CEMC Regular Meeting"}
+    )
 
 
 def test_title(parsed_items, regular):
@@ -92,6 +102,8 @@ def test_title(parsed_items, regular):
         "Board of Public Works Special Meeting",
         "Board of Public Works Special Management Meeting",
         "Board of Public Works Bureau Directors Meeting",
+        "Community Forest Advisory Committee Regular Meeting",
+        "Community Forest Advisory Committee Special Meeting",
     }
 
 
@@ -189,7 +201,31 @@ def test_links(regular):
     ],
 )
 def test_title_normalization(spider, raw, expected):
-    assert spider._parse_title({"title": raw}) == f"Board of Public Works {expected}"
+    item = {"committeeId": 1, "title": raw}
+    assert spider._parse_title(item) == f"Board of Public Works {expected}"
+
+
+@pytest.mark.parametrize(
+    "raw,expected",
+    [
+        ("Community Forest Advisory Committee (CFAC)", "Regular Meeting"),
+        ("CFAC - Cancellation Notice", "Regular Meeting"),
+        (
+            "Community Forest Advisory Committee (CFAC) Special Agenda",
+            "Special Meeting",
+        ),
+        (
+            "Community Forest Advisory Committee (CFAC) CFAC Tree Wells Ad hoc "
+            "Subcommittee Agenda",
+            "Subcommittee Meeting",
+        ),
+    ],
+)
+def test_cfac_title_normalization(spider, raw, expected):
+    item = {"committeeId": 3, "title": raw}
+    assert spider._parse_title(item) == (
+        f"Community Forest Advisory Committee {expected}"
+    )
 
 
 @pytest.mark.parametrize(
@@ -199,6 +235,8 @@ def test_title_normalization(spider, raw, expected):
         "Special Town Hall Meeting - CD 6",
         "BPW - Special TownHall (Off-Site) Meeting",
         "**REVISED**-PWLA/DWP SPECIAL JOINT MEETING",
+        "Community Forest Advisory Committee (CFAC) CFAC Tree Wells Ad hoc "
+        "Subcommittee Agenda",
     ],
 )
 def test_off_site_location(spider, raw):
@@ -209,6 +247,30 @@ def test_classification(regular):
     assert regular["classification"] == BOARD
 
 
+def test_cfac_meeting(items_by_start):
+    cfac = items_by_start[datetime(2026, 12, 3, 13, 0)]
+    assert cfac["title"] == "Community Forest Advisory Committee Regular Meeting"
+    assert cfac["classification"] == ADVISORY_COMMITTEE
+    assert cfac["status"] == TENTATIVE
+    assert cfac["location"] == LoscaPublicWorksSpider.city_hall
+    assert cfac["source"] == (
+        "https://dpw.lacity.gov/commissioners-boardroom/meeting-calendar"
+    )
+    assert cfac["links"] == [
+        {
+            "href": (
+                f"{BASE_URL}/Public/CompiledDocument?meetingTemplateId=14102"
+                "&compileOutputType=1"
+            ),
+            "title": "Agenda",
+        }
+    ]
+    assert cfac["id"] == (
+        "losca_Public_Works/202612031300/x/"
+        "community_forest_advisory_committee_regular_meeting"
+    )
+
+
 def test_all_day(parsed_items):
     assert all(item["all_day"] is False for item in parsed_items)
 
@@ -216,7 +278,7 @@ def test_all_day(parsed_items):
 def test_duplicate_ids_are_skipped():
     with freeze_time(FROZEN_NOW):
         fresh_spider = LoscaPublicWorksSpider()
-        assert len(list(fresh_spider.parse(upcoming))) == 5
+        assert len(list(fresh_spider.parse(upcoming))) == 6
         assert list(fresh_spider.parse(upcoming)) == []
 
 
