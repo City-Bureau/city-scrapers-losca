@@ -49,9 +49,7 @@ class LoscaPublicWorksSpider(CityScrapersSpider):
         3: {
             "name": "Community Forest Advisory Committee",
             "classification": ADVISORY_COMMITTEE,
-            "source": (
-                "https://dpw.lacity.gov/commissioners-boardroom/meeting-calendar"
-            ),
+            "source": attachments_url,
         },
     }
     years_back = 2

@@ -253,9 +253,7 @@ def test_cfac_meeting(items_by_start):
     assert cfac["classification"] == ADVISORY_COMMITTEE
     assert cfac["status"] == TENTATIVE
     assert cfac["location"] == LoscaPublicWorksSpider.city_hall
-    assert cfac["source"] == (
-        "https://dpw.lacity.gov/commissioners-boardroom/meeting-calendar"
-    )
+    assert cfac["source"] == "https://dpw.lacity.gov/board-public-works-meetings"
     assert cfac["links"] == [
         {
             "href": (
