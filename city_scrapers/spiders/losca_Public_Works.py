@@ -44,12 +44,10 @@ class LoscaPublicWorksSpider(CityScrapersSpider):
         1: {
             "name": "Board of Public Works",
             "classification": BOARD,
-            "source": attachments_url,
         },
         3: {
             "name": "Community Forest Advisory Committee",
             "classification": ADVISORY_COMMITTEE,
-            "source": attachments_url,
         },
     }
     years_back = 2
@@ -182,7 +180,7 @@ class LoscaPublicWorksSpider(CityScrapersSpider):
                 and "agenda" in doc["templateName"].lower()
             ):
                 return self._document_url(doc)
-        return self._committee(item)["source"]
+        return self.attachments_url
 
     def _handle_error(self, failure):
         self._failed_requests += 1
