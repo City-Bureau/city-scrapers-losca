@@ -588,5 +588,5 @@ def test_requests_have_errback():
     response = HtmlResponse(url=CALENDAR_URL, body=body, encoding="utf-8")
     with freeze_time("2026-03-05"):
         years = list(spider.parse(response))
-    assert len(years) == 7
+    assert len(years) == 8
     assert all(r.errback == spider._handle_error for r in years)
